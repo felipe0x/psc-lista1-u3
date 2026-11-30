@@ -35,6 +35,8 @@ possa ser importado em testes sem abrir a interface.
 # `sympy` é a biblioteca de matemática simbólica. Usamos ela (e não numpy)
 # porque aqui interessa o resultado EXATO: 8/3 em vez de 2.6666667, e o
 # determinante -81 em vez de -81.00000000000003.
+import re
+
 import sympy as sp
 
 # `streamlit` é a biblioteca que transforma este script em uma página web.
@@ -78,10 +80,15 @@ def eh_numerico(expr):
     return not sp.sympify(expr).free_symbols
 
 
+def _limpar_zero(txt):
+    """Remove só o `.0` no fim de um número, sem mexer em decimais como 0,095."""
+    return re.sub(r"\.0(?=\D|$)", "", txt)
+
+
 def fmt_num(expr, casas=6):
     """Valor numérico quando não há variáveis; caso contrário, forma exata."""
     if eh_numerico(expr):
-        return sp.latex(sp.N(expr, casas)).replace(".0", "")
+        return _limpar_zero(sp.latex(sp.N(expr, casas)))
     return sp.latex(expr)
 
 
@@ -96,7 +103,7 @@ def mostrar_valor(nome, expr, casas=6):
 def fmt_matriz(M, casas=6):
     """LaTeX de matriz: aproximação se não houver variáveis, exato caso contrário."""
     if all(eh_numerico(v) for v in M):
-        return latex_matriz(sp.N(M, casas)).replace(".0", "")
+        return _limpar_zero(latex_matriz(sp.N(M, casas)))
     return latex_matriz(M)
 
 
