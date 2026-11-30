@@ -63,7 +63,12 @@ import streamlit as st
 from app_lista1 import (
     s,                      # símbolo de Laplace
     latex_matriz,           # matriz sympy -> LaTeX
+    fmt_matriz,             # matriz numérica -> LaTeX aproximado
+    fmt_num,                # valor numérico -> LaTeX aproximado
     mostrar_matriz,         # desenha "nome = matriz"
+    mostrar_matriz_num,     # matriz numérica -> aproximação
+    mostrar_valor,          # escalar numérico -> aproximação
+    latex_polos,            # pólos com vírgula decimal
     passo,                  # cabeçalho "Passo n — título"
     matriz_controlabilidade,  # U = [B AB ... A^(n-1)B]
     polinomio_desejado,     # (s - p1)(s - p2)... expandido
@@ -192,9 +197,9 @@ def bloco_canonica(num, den, tipo):
 
     passo(1, "Ler os coeficientes de G(s)")
     # Monta "α_1 = 3, α_2 = 7" em LaTeX de verdade (nada de Unicode no math mode).
-    alfa_txt = ", \\; ".join(rf"\alpha_{{{i + 1}}} = {sp.latex(den[i + 1])}"
+    alfa_txt = ", \\; ".join(rf"\alpha_{{{i + 1}}} = {fmt_num(den[i + 1])}"
                              for i in range(n))
-    beta_txt = ", \\; ".join(rf"\beta_{{{i + 1}}} = {sp.latex(beta[i])}"
+    beta_txt = ", \\; ".join(rf"\beta_{{{i + 1}}} = {fmt_num(beta[i])}"
                              for i in range(n))
     st.latex(alfa_txt + r" \qquad " + beta_txt)
     st.caption("α's vêm do denominador mônico (trocando o sinal ao entrar na última "
@@ -209,9 +214,9 @@ def bloco_canonica(num, den, tipo):
         A, B, C = canonica_observavel(num, den)
         st.caption("Transposta da controlável: -coeficientes do denominador na última "
                    "coluna, B = [βn ... β1]ᵀ; C = [0 ... 0 1].")
-    mostrar_matriz("A", A)
-    mostrar_matriz("B", B)
-    mostrar_matriz("C", C)
+    mostrar_matriz_num("A", A)
+    mostrar_matriz_num("B", B)
+    mostrar_matriz_num("C", C)
 
     passo(3, "Conferir que a realização reproduz G(s)")
     G = sp.simplify((C * (s * sp.eye(n) - A).inv() * B)[0, 0])
@@ -237,18 +242,18 @@ def bloco_seguidor(A, B, C, polos):
     st.caption("Como r(t) é degrau, ṙ = 0 e ė = Cẋ. Definindo z = ẋ e w = u̇, o erro e "
                "obedece à dinâmica aumentada abaixo, de dimensão n+1.")
     Aa, Ba = sistema_aumentado_degrau(A, B, C)
-    mostrar_matriz("A_a", Aa)
-    mostrar_matriz("B_a", Ba)
+    mostrar_matriz_num("A_a", Aa)
+    mostrar_matriz_num("B_a", Ba)
 
     passo(2, "Testar a controlabilidade do sistema aumentado")
     st.caption("O seguidor só existe se (A_a, B_a) for controlável — é o 'se for "
                "possível' do enunciado. Note que o teste é sobre o aumentado, "
                "com n+1 colunas.")
     Ua = matriz_controlabilidade(Aa, Ba)
-    mostrar_matriz("U_a", Ua)
+    mostrar_matriz_num("U_a", Ua)
     det_Ua = sp.simplify(Ua.det())
     posto = Ua.rank()
-    st.latex(r"\det(U_a) = " + sp.latex(det_Ua) +
+    st.latex(r"\det(U_a) \approx " + fmt_num(det_Ua) +
              r"\qquad \operatorname{posto}(U_a) = " + str(posto))
     if posto < n + 1:
         st.error(f"posto(U_a) = {posto} < {n + 1} → sistema aumentado NÃO controlável. "
@@ -261,42 +266,42 @@ def bloco_seguidor(A, B, C, polos):
     pd = polinomio_desejado(polos)
     st.latex(r"\Delta_d(s) = " + sp.latex(pd))
     coefs = sp.Poly(pd, s).all_coeffs()
-    st.latex(", \\quad ".join(rf"a_{{{i}}} = {sp.latex(coefs[i])}"
+    st.latex(", \\quad ".join(rf"a_{{{i}}} = {fmt_num(coefs[i])}"
                               for i in range(1, len(coefs))))
 
     passo(4, "Cálculo de q_c(A_a)")
     st.caption("Mesma combinação do polinômio desejado, com a matriz A_a no lugar de s.")
     qc = q_de_A(Aa, coefs)
-    st.latex(r"q_c(A_a) = " + latex_matriz(qc))
+    mostrar_matriz_num(r"q_c(A_a)", qc)
 
     passo(5, "Matriz U_a e sua inversa")
-    mostrar_matriz("U_a^{-1}", Ua.inv())
+    mostrar_matriz_num("U_a^{-1}", Ua.inv())
 
     passo(6, "Ganho K do sistema aumentado")
     st.caption("K_a = -[0 ... 0 1]·U_a⁻¹·q_c(A_a), pela fórmula de Ackermann. "
                "O resultado se decompõe em k1 (escalar, do integrador) e k2 (vetor, da planta).")
     Ka = ackermann_k(Aa, Ba, polos)
-    mostrar_matriz(r"K_a = \begin{bmatrix} k_1 & k_2 \end{bmatrix}", Ka)
+    mostrar_matriz_num(r"K_a = \begin{bmatrix} k_1 & k_2 \end{bmatrix}", Ka)
     k1 = Ka[0]
     k2 = Ka[:, 1:]
-    st.latex(r"k_1 = " + sp.latex(k1))
-    mostrar_matriz("k_2", k2)
+    mostrar_valor("k_1", k1)
+    mostrar_matriz_num("k_2", k2)
 
     passo(7, "Lei de controle (o que se implementa)")
     st.latex(r"u(t) = k_{1}\int_{0}^{t} e(\tau)\,d\tau + k_{2}\,x(t), \qquad e(t) = y(t) - r(t)")
     vetor_x = (r" \begin{bmatrix} " +
                r" \\ ".join(f"x_{{{i + 1}}}" for i in range(n)) +
                r" \end{bmatrix}")
-    st.latex(r"u(t) = " + sp.latex(k1) + r" \int_{0}^{t} e(\tau)\,d\tau + " +
-             sp.latex(k2) + vetor_x)
+    st.latex(r"u(t) = " + fmt_num(k1) + r" \int_{0}^{t} e(\tau)\,d\tau + " +
+             fmt_matriz(k2) + vetor_x)
 
     passo(8, "Conferência: autovalores da malha fechada")
     st.caption("Montamos a matriz dinâmica do sistema fechado (eq. 7.27) e conferimos "
                "se os autovalores são os pólos pedidos.")
     M = malha_fechada_seguidor(A, B, C, k1, k2)
-    mostrar_matriz("A_{cl}", M)
+    mostrar_matriz_num("A_{cl}", M)
     eigs = autovalores(M)
-    st.latex(r"\operatorname{eig}(A_{cl}) = " + sp.latex(eigs))
+    st.latex(r"\operatorname{eig}(A_{cl}) = " + latex_polos(eigs))
     if not mesmos_polos(eigs, polos):
         st.error("Os autovalores de A_cl NÃO coincidem com os pólos pedidos — "
                  "o ganho calculado está errado.")
@@ -398,9 +403,9 @@ if __name__ == "__main__":
     # ---------------- Exercício 2 ----------------
     with aba2:
         st.header("Exercício 2 — sistema em espaço de estados")
-        mostrar_matriz("A", A2)
-        mostrar_matriz("B", B2)
-        mostrar_matriz("C", C2)
+        mostrar_matriz_num("A", A2)
+        mostrar_matriz_num("B", B2)
+        mostrar_matriz_num("C", C2)
 
         st.subheader("Seguidor de referência para degrau — pólos "
                      "$-1{,}0 \\pm 0{,}1i$, $-5$ e $-12$")
